@@ -1,0 +1,154 @@
+name: Multi-Cloud CI/CD
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  id-token: write
+  contents: read
+  pull-requests: write
+
+env:
+  ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+  ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+  ARM_USE_OIDC: "true"
+
+jobs:
+  checks-and-plan:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Syntax Checks & Install Lambda Deps
+        run: |
+          node --check backend/server.js
+          node --check aws-lambda/index.mjs
+          cd aws-lambda && npm install --omit=dev
+
+      - uses: hashicorp/setup-terraform@v3
+
+      - name: Configure AWS Credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: eu-central-1
+
+      - name: Terraform Plan (AWS)
+        working-directory: infra/aws
+        run: |
+          terraform init -backend-config="resource_group_name=${{ secrets.TF_STATE_RG }}" -backend-config="storage_account_name=${{ secrets.TF_STATE_SA }}" -backend-config="container_name=tfstate"
+          terraform fmt -check || true
+          terraform validate
+          terraform plan -no-color
+
+      - name: Terraform Plan (Azure)
+        working-directory: infra/azure
+        run: |
+          terraform init -backend-config="resource_group_name=${{ secrets.TF_STATE_RG }}" -backend-config="storage_account_name=${{ secrets.TF_STATE_SA }}" -backend-config="container_name=tfstate"
+          terraform fmt -check || true
+          terraform validate
+          terraform plan -no-color \
+            -var="entra_client_id=${{ secrets.ENTRA_APP_CLIENT_ID }}" \
+            -var="entra_tenant_id=${{ secrets.AZURE_TENANT_ID }}" \
+            -var="aws_region=eu-central-1" \
+            -var="aws_s3_bucket=placeholder-bucket" \
+            -var="aws_access_key_id=placeholder" \
+            -var="aws_secret_access_key=placeholder" \
+            -var="webhook_secret=placeholder"
+
+  deploy-all:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Prepare Backend & Lambda Packages
+        run: |
+          node --check backend/server.js
+          node --check aws-lambda/index.mjs
+          cd aws-lambda && npm install --omit=dev
+          cd ../backend && npm install --omit=dev && zip -r ../backend.zip .
+
+      - uses: hashicorp/setup-terraform@v3
+
+      - name: Configure AWS Credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: eu-central-1
+
+      - name: 1. Terraform Apply (AWS)
+        id: tf_aws
+        working-directory: infra/aws
+        run: |
+          terraform init -backend-config="resource_group_name=${{ secrets.TF_STATE_RG }}" -backend-config="storage_account_name=${{ secrets.TF_STATE_SA }}" -backend-config="container_name=tfstate"
+          terraform apply -auto-approve
+          echo "bucket=$(terraform output -raw s3_bucket_name)" >> $GITHUB_OUTPUT
+          echo "region=$(terraform output -raw aws_region)" >> $GITHUB_OUTPUT
+          echo "ak=$(terraform output -raw aws_access_key_id)" >> $GITHUB_OUTPUT
+          echo "sk=$(terraform output -raw aws_secret_access_key)" >> $GITHUB_OUTPUT
+          echo "wh=$(terraform output -raw webhook_secret)" >> $GITHUB_OUTPUT
+
+      - name: 2. Terraform Apply (Azure)
+        id: tf_azure
+        working-directory: infra/azure
+        run: |
+          terraform init -backend-config="resource_group_name=${{ secrets.TF_STATE_RG }}" -backend-config="storage_account_name=${{ secrets.TF_STATE_SA }}" -backend-config="container_name=tfstate"
+          terraform apply -auto-approve \
+            -var="entra_client_id=${{ secrets.ENTRA_APP_CLIENT_ID }}" \
+            -var="entra_tenant_id=${{ secrets.AZURE_TENANT_ID }}" \
+            -var="aws_region=${{ steps.tf_aws.outputs.region }}" \
+            -var="aws_s3_bucket=${{ steps.tf_aws.outputs.bucket }}" \
+            -var="aws_access_key_id=${{ steps.tf_aws.outputs.ak }}" \
+            -var="aws_secret_access_key=${{ steps.tf_aws.outputs.sk }}" \
+            -var="webhook_secret=${{ steps.tf_aws.outputs.wh }}"
+          echo "api_name=$(terraform output -raw app_service_name)" >> $GITHUB_OUTPUT
+          echo "api_url=$(terraform output -raw app_service_url)" >> $GITHUB_OUTPUT
+          echo "swa_url=$(terraform output -raw static_web_app_url)" >> $GITHUB_OUTPUT
+          echo "swa_token=$(terraform output -raw static_web_app_token)" >> $GITHUB_OUTPUT
+
+      - name: 3. Sync Azure API URL to AWS Secrets Manager
+        working-directory: infra/aws
+        run: |
+          terraform apply -auto-approve -var="azure_api_url=${{ steps.tf_azure.outputs.api_url }}"
+
+      - name: Azure Login via OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: 4. Deploy Backend to Azure App Service
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ steps.tf_azure.outputs.api_name }}
+          package: backend.zip
+
+      - name: 5. Deploy Frontend to Azure Static Web Apps
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ steps.tf_azure.outputs.swa_token }}
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          action: "upload"
+          app_location: "frontend"
+          skip_app_build: true
+
+      - name: Print Live URLs
+        run: |
+          echo "### Canli Uygulama Adresleri" >> $GITHUB_STEP_SUMMARY
+          echo "- **Frontend (Static Web App):** ${{ steps.tf_azure.outputs.swa_url }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Backend API (App Service):** ${{ steps.tf_azure.outputs.api_url }}" >> $GITHUB_STEP_SUMMARY
