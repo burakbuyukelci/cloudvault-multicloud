@@ -1,7 +1,7 @@
 const CONFIG = {
-  clientId: 'AZURE_CLIENT_ID_BURAYA',
-  tenantId: 'AZURE_TENANT_ID_BURAYA',
-  apiBaseUrl: 'https://AZURE_APP_SERVICE_URL_BURAYA.azurewebsites.net'
+  clientId: 'fcebdb76-b057-49af-9b5d-9602cfb2d135',
+  tenantId: 'd3771dfb-99d3-48ad-8a61-e20bc5760e50',
+  apiBaseUrl: 'https://api-cloudvault-6803f0.azurewebsites.net'
 };
 
 const msalInstance = new msal.PublicClientApplication({
