@@ -36,6 +36,9 @@ jobs:
 
       - uses: hashicorp/setup-terraform@v3
 
+        with:
+
+          terraform_wrapper: false
       - name: Configure AWS Credentials via OIDC
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -84,6 +87,9 @@ jobs:
 
       - uses: hashicorp/setup-terraform@v3
 
+        with:
+
+          terraform_wrapper: false
       - name: Configure AWS Credentials via OIDC
         uses: aws-actions/configure-aws-credentials@v4
         with:
