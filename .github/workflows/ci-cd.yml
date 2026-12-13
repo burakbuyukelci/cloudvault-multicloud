@@ -40,7 +40,7 @@ jobs:
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          aws-region: eu-central-1
+          aws-region: us-east-1
 
       - name: Terraform Plan (AWS)
         working-directory: infra/aws
@@ -59,7 +59,7 @@ jobs:
           terraform plan -no-color \
             -var="entra_client_id=${{ secrets.ENTRA_APP_CLIENT_ID }}" \
             -var="entra_tenant_id=${{ secrets.AZURE_TENANT_ID }}" \
-            -var="aws_region=eu-central-1" \
+            -var="aws_region=us-east-1" \
             -var="aws_s3_bucket=placeholder-bucket" \
             -var="aws_access_key_id=placeholder" \
             -var="aws_secret_access_key=placeholder" \
@@ -88,7 +88,7 @@ jobs:
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          aws-region: eu-central-1
+          aws-region: us-east-1
 
       - name: 1. Terraform Apply (AWS)
         id: tf_aws
