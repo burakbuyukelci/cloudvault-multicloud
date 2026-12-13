@@ -28,7 +28,7 @@ data "azurerm_client_config" "current" {}
 
 variable "location" {
   type    = string
-  default = "westeurope"
+  default = "eastus2"
 }
 
 variable "entra_client_id" { type = string }
