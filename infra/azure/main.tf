@@ -94,7 +94,7 @@ resource "azurerm_cosmosdb_sql_container" "items" {
 resource "azurerm_service_plan" "plan" {
   name                = "asp-cloudvault-${random_id.suffix.hex}"
   resource_group_name = azurerm_resource_group.rg.name
-  location            = azurerm_resource_group.rg.location
+  location            = "westus2"
   os_type             = "Linux"
   sku_name            = "F1"
 }
@@ -121,7 +121,7 @@ resource "azurerm_key_vault_access_policy" "deployer" {
 resource "azurerm_linux_web_app" "api" {
   name                = "api-cloudvault-${random_id.suffix.hex}"
   resource_group_name = azurerm_resource_group.rg.name
-  location            = azurerm_resource_group.rg.location
+  location            = "westus2"
   service_plan_id     = azurerm_service_plan.plan.id
 
   identity {
