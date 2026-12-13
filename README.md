@@ -3,7 +3,7 @@
 A secure multi-cloud serverless web application built across **Microsoft Azure** and **Amazon Web Services (AWS)**.
 
 - **Live Application:** https://yellow-meadow-09539070f.4.azurestaticapps.net
-- **Demo Video:** [Watch Demo Video](VIDEO_LINK_BURAYA)
+- **Demo Video:** [Watch Demo Video](https://www.youtube.com/watch?v=MHlpuSl_S-c)
 
 ## Architecture Diagram
 
