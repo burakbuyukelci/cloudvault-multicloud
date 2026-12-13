@@ -138,7 +138,7 @@ resource "azurerm_linux_web_app" "api" {
   app_settings = {
     KEY_VAULT_URI            = azurerm_key_vault.kv.vault_uri
     COSMOS_ENDPOINT          = azurerm_cosmosdb_account.cosmos.endpoint
-    AZURE_CLIENT_ID          = "fcebdb76-b057-49af-9b5d-9602cfb2d135"
+    ENTRA_CLIENT_ID          = "fcebdb76-b057-49af-9b5d-9602cfb2d135"
     AZURE_TENANT_ID          = "d3771dfb-99d3-48ad-8a61-e20bc5760e50"
     AWS_REGION               = var.aws_region
     AWS_S3_BUCKET            = var.aws_s3_bucket

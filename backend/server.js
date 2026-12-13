@@ -84,7 +84,7 @@ function verifyEntraToken(req, res, next) {
   }
 
   const token = authHeader.split(' ')[1];
-  const clientId = process.env.AZURE_CLIENT_ID;
+  const clientId = process.env.ENTRA_CLIENT_ID;
   const tenantId = process.env.AZURE_TENANT_ID;
   const msaTenant = '9188040d-6c67-4c5b-b112-36a304b66dad';
 
